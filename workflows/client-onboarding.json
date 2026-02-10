@@ -1,0 +1,589 @@
+{
+  "name": "Client Onboarding Automation",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Webhook - New Client",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-client",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "new-client-onboarding"
+    },
+    {
+      "id": "2",
+      "name": "Validate Required Fields",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-name",
+              "leftValue": "={{ $json.body.name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            },
+            {
+              "id": "condition-email",
+              "leftValue": "={{ $json.body.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            },
+            {
+              "id": "condition-company",
+              "leftValue": "={{ $json.body.company }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            },
+            {
+              "id": "condition-plan",
+              "leftValue": "={{ $json.body.plan_tier }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            },
+            {
+              "id": "condition-phone",
+              "leftValue": "={{ $json.body.phone }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3",
+      "name": "Validation Failed Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.3,
+      "position": [720, 480],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "error-status",
+              "name": "error",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "error-message",
+              "name": "message",
+              "value": "Missing required fields. Please provide: name, email, company, plan_tier, phone.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4",
+      "name": "Create Client Record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.3,
+      "position": [720, 300],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-client-id",
+              "name": "client_id",
+              "value": "=CLIENT-{{ $now.toMillis() }}",
+              "type": "string"
+            },
+            {
+              "id": "field-name",
+              "name": "client_name",
+              "value": "={{ $('Webhook - New Client').item.json.body.name }}",
+              "type": "string"
+            },
+            {
+              "id": "field-email",
+              "name": "client_email",
+              "value": "={{ $('Webhook - New Client').item.json.body.email }}",
+              "type": "string"
+            },
+            {
+              "id": "field-company",
+              "name": "company",
+              "value": "={{ $('Webhook - New Client').item.json.body.company }}",
+              "type": "string"
+            },
+            {
+              "id": "field-plan-tier",
+              "name": "plan_tier",
+              "value": "={{ $('Webhook - New Client').item.json.body.plan_tier }}",
+              "type": "string"
+            },
+            {
+              "id": "field-phone",
+              "name": "phone",
+              "value": "={{ $('Webhook - New Client').item.json.body.phone }}",
+              "type": "string"
+            },
+            {
+              "id": "field-status",
+              "name": "onboarding_status",
+              "value": "started",
+              "type": "string"
+            },
+            {
+              "id": "field-created-at",
+              "name": "created_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5",
+      "name": "Send Welcome Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [960, 300],
+      "parameters": {
+        "fromEmail": "onboarding@automateiq.com",
+        "toEmail": "={{ $json.client_email }}",
+        "subject": "Welcome to AutomateIQ - Let's Get Started!",
+        "emailType": "html",
+        "html": "=<html>\n<body style=\"font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #333;\">\n  <div style=\"background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; border-radius: 10px 10px 0 0; text-align: center;\">\n    <h1 style=\"color: #ffffff; margin: 0;\">Welcome to AutomateIQ!</h1>\n  </div>\n  <div style=\"background: #ffffff; padding: 30px; border: 1px solid #e0e0e0; border-radius: 0 0 10px 10px;\">\n    <p style=\"font-size: 16px;\">Hi {{ $json.client_name }},</p>\n    <p style=\"font-size: 16px;\">We're thrilled to have you and <strong>{{ $json.company }}</strong> on board! You've selected our <strong>{{ $json.plan_tier }}</strong> plan, and we can't wait to help you unlock the power of AI automation.</p>\n    <h2 style=\"color: #667eea;\">Here's What Happens Next:</h2>\n    <ol style=\"font-size: 15px; line-height: 1.8;\">\n      <li><strong>Setup Call</strong> - We're scheduling a personalized onboarding call with your dedicated success manager. You'll receive a calendar invite shortly.</li>\n      <li><strong>Account Configuration</strong> - Our team will begin configuring your workspace based on your plan tier.</li>\n      <li><strong>Onboarding Checklist</strong> - You'll receive a detailed checklist of everything we'll set up together.</li>\n      <li><strong>Go Live</strong> - Once setup is complete, we'll do a final review and launch your automations.</li>\n    </ol>\n    <div style=\"text-align: center; margin: 30px 0;\">\n      <a href=\"https://cal.com/automateiq/onboarding\" style=\"background: #667eea; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 6px; font-size: 16px; font-weight: bold;\">Schedule Your Setup Call</a>\n    </div>\n    <p style=\"font-size: 15px;\">Your Client ID is: <strong>{{ $json.client_id }}</strong><br>Please reference this in any communications with our team.</p>\n    <hr style=\"border: none; border-top: 1px solid #e0e0e0; margin: 20px 0;\">\n    <p style=\"font-size: 14px; color: #888;\">Questions? Reply to this email or reach us at support@automateiq.com<br>AutomateIQ - Intelligent Automation for Growing Businesses</p>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "SMTP_CREDENTIAL_ID",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "id": "6",
+      "name": "Schedule Setup Call (Cal.com)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1200, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.cal.com/v1/bookings",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "apiKey",
+              "value": "={{ $env.CALCOM_API_KEY }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"eventTypeId\": 1,\n  \"start\": \"{{ $now.plus({ days: 2 }).toISO() }}\",\n  \"end\": \"{{ $now.plus({ days: 2, hours: 1 }).toISO() }}\",\n  \"responses\": {\n    \"name\": \"{{ $('Create Client Record').item.json.client_name }}\",\n    \"email\": \"{{ $('Create Client Record').item.json.client_email }}\",\n    \"notes\": \"Onboarding call for {{ $('Create Client Record').item.json.company }} - Plan: {{ $('Create Client Record').item.json.plan_tier }} - Client ID: {{ $('Create Client Record').item.json.client_id }}\"\n  },\n  \"timeZone\": \"America/New_York\",\n  \"language\": \"en\",\n  \"metadata\": {\n    \"client_id\": \"{{ $('Create Client Record').item.json.client_id }}\",\n    \"plan_tier\": \"{{ $('Create Client Record').item.json.plan_tier }}\"\n  }\n}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": false
+            }
+          },
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "7",
+      "name": "Create CRM Entry (HubSpot)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.HUBSPOT_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"properties\": {\n    \"firstname\": \"{{ $('Create Client Record').item.json.client_name.split(' ')[0] }}\",\n    \"lastname\": \"{{ $('Create Client Record').item.json.client_name.split(' ').slice(1).join(' ') }}\",\n    \"email\": \"{{ $('Create Client Record').item.json.client_email }}\",\n    \"phone\": \"{{ $('Create Client Record').item.json.phone }}\",\n    \"company\": \"{{ $('Create Client Record').item.json.company }}\",\n    \"lifecyclestage\": \"customer\",\n    \"hs_lead_status\": \"NEW\",\n    \"plan_tier\": \"{{ $('Create Client Record').item.json.plan_tier }}\",\n    \"client_id\": \"{{ $('Create Client Record').item.json.client_id }}\",\n    \"onboarding_status\": \"started\",\n    \"notes_last_contacted\": \"{{ $('Create Client Record').item.json.created_at }}\"\n  }\n}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": false
+            }
+          },
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "8",
+      "name": "Generate Onboarding Checklist",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1680, 300],
+      "parameters": {
+        "jsCode": "// Generate onboarding checklist based on plan_tier\nconst clientData = $('Create Client Record').first().json;\nconst planTier = clientData.plan_tier?.toLowerCase() || '';\n\n// Base checklist items for Tier 1: AI Receptionist\nconst tier1Tasks = [\n  {\n    task: 'Configure AI greeting message',\n    description: 'Set up personalized greeting with company name and key info',\n    category: 'AI Receptionist',\n    priority: 'high',\n    estimated_hours: 1\n  },\n  {\n    task: 'Set business hours and availability',\n    description: 'Configure operating hours, holidays, and after-hours behavior',\n    category: 'AI Receptionist',\n    priority: 'high',\n    estimated_hours: 0.5\n  },\n  {\n    task: 'Upload FAQ knowledge base',\n    description: 'Import company FAQs, product info, and common questions',\n    category: 'AI Receptionist',\n    priority: 'high',\n    estimated_hours: 2\n  },\n  {\n    task: 'Configure call routing rules',\n    description: 'Set up department routing, escalation paths, and fallback options',\n    category: 'AI Receptionist',\n    priority: 'medium',\n    estimated_hours: 1\n  },\n  {\n    task: 'Test inbound calls end-to-end',\n    description: 'Run test calls to verify greeting, FAQ responses, and routing',\n    category: 'AI Receptionist',\n    priority: 'high',\n    estimated_hours: 1\n  },\n  {\n    task: 'Set up voicemail and transcription',\n    description: 'Configure voicemail recording, transcription, and email notifications',\n    category: 'AI Receptionist',\n    priority: 'medium',\n    estimated_hours: 0.5\n  }\n];\n\n// Additional items for Tier 2: Workflow Automation\nconst tier2Tasks = [\n  {\n    task: 'CRM integration setup',\n    description: 'Connect and authenticate HubSpot/Salesforce CRM, map fields',\n    category: 'Workflow Automation',\n    priority: 'high',\n    estimated_hours: 2\n  },\n  {\n    task: 'Configure email sequences',\n    description: 'Build automated welcome, follow-up, and nurture email sequences',\n    category: 'Workflow Automation',\n    priority: 'high',\n    estimated_hours: 3\n  },\n  {\n    task: 'Design core automation workflows',\n    description: 'Map and build primary business process automations',\n    category: 'Workflow Automation',\n    priority: 'high',\n    estimated_hours: 4\n  },\n  {\n    task: 'Set up data sync between systems',\n    description: 'Configure bi-directional sync between CRM, email, and phone systems',\n    category: 'Workflow Automation',\n    priority: 'medium',\n    estimated_hours: 2\n  },\n  {\n    task: 'Create automated reporting dashboard',\n    description: 'Build dashboard for call volume, response times, and conversion metrics',\n    category: 'Workflow Automation',\n    priority: 'medium',\n    estimated_hours: 2\n  },\n  {\n    task: 'Test all workflow triggers and actions',\n    description: 'End-to-end testing of every automation workflow',\n    category: 'Workflow Automation',\n    priority: 'high',\n    estimated_hours: 2\n  }\n];\n\n// Additional items for Tier 3: Full AI Suite\nconst tier3Tasks = [\n  {\n    task: 'AI chatbot configuration',\n    description: 'Set up website chatbot with custom personality, knowledge base, and escalation rules',\n    category: 'Full AI Suite',\n    priority: 'high',\n    estimated_hours: 3\n  },\n  {\n    task: 'Social media account connections',\n    description: 'Connect Facebook, Instagram, LinkedIn, and Twitter for unified messaging',\n    category: 'Full AI Suite',\n    priority: 'high',\n    estimated_hours: 2\n  },\n  {\n    task: 'Configure lead scoring rules',\n    description: 'Set up AI-powered lead scoring based on engagement, demographics, and behavior',\n    category: 'Full AI Suite',\n    priority: 'high',\n    estimated_hours: 3\n  },\n  {\n    task: 'Set up sentiment analysis pipeline',\n    description: 'Configure real-time sentiment tracking across all communication channels',\n    category: 'Full AI Suite',\n    priority: 'medium',\n    estimated_hours: 2\n  },\n  {\n    task: 'Build predictive analytics models',\n    description: 'Configure churn prediction, upsell opportunity, and engagement scoring models',\n    category: 'Full AI Suite',\n    priority: 'medium',\n    estimated_hours: 4\n  },\n  {\n    task: 'Multi-channel orchestration setup',\n    description: 'Unify phone, chat, email, and social into single customer journey view',\n    category: 'Full AI Suite',\n    priority: 'high',\n    estimated_hours: 3\n  },\n  {\n    task: 'Full system integration test',\n    description: 'Comprehensive testing of all AI suite components working together',\n    category: 'Full AI Suite',\n    priority: 'high',\n    estimated_hours: 3\n  }\n];\n\n// Build checklist based on plan tier\nlet checklist = [];\nlet planLabel = '';\n\nif (planTier.includes('3') || planTier.includes('full') || planTier.includes('suite')) {\n  checklist = [...tier1Tasks, ...tier2Tasks, ...tier3Tasks];\n  planLabel = 'Tier 3 - Full AI Suite';\n} else if (planTier.includes('2') || planTier.includes('workflow') || planTier.includes('automation')) {\n  checklist = [...tier1Tasks, ...tier2Tasks];\n  planLabel = 'Tier 2 - Workflow Automation';\n} else {\n  checklist = [...tier1Tasks];\n  planLabel = 'Tier 1 - AI Receptionist';\n}\n\n// Calculate totals\nconst totalHours = checklist.reduce((sum, item) => sum + item.estimated_hours, 0);\nconst highPriorityCount = checklist.filter(item => item.priority === 'high').length;\n\n// Generate HTML checklist for email\nconst categories = [...new Set(checklist.map(item => item.category))];\nlet htmlChecklist = `<h2>Onboarding Checklist: ${planLabel}</h2>`;\nhtmlChecklist += `<p><strong>Client:</strong> ${clientData.client_name} (${clientData.company})<br>`;\nhtmlChecklist += `<strong>Client ID:</strong> ${clientData.client_id}<br>`;\nhtmlChecklist += `<strong>Total Tasks:</strong> ${checklist.length} | <strong>Estimated Hours:</strong> ${totalHours} | <strong>High Priority:</strong> ${highPriorityCount}</p>`;\n\nfor (const category of categories) {\n  const categoryTasks = checklist.filter(item => item.category === category);\n  htmlChecklist += `<h3 style=\"color: #667eea; border-bottom: 2px solid #667eea; padding-bottom: 5px;\">${category}</h3>`;\n  htmlChecklist += '<table style=\"width: 100%; border-collapse: collapse; margin-bottom: 20px;\">';\n  htmlChecklist += '<tr style=\"background: #f5f5f5;\"><th style=\"padding: 8px; text-align: left; border: 1px solid #ddd;\">Status</th><th style=\"padding: 8px; text-align: left; border: 1px solid #ddd;\">Task</th><th style=\"padding: 8px; text-align: left; border: 1px solid #ddd;\">Description</th><th style=\"padding: 8px; text-align: center; border: 1px solid #ddd;\">Priority</th><th style=\"padding: 8px; text-align: center; border: 1px solid #ddd;\">Est. Hours</th></tr>';\n  for (const task of categoryTasks) {\n    const priorityColor = task.priority === 'high' ? '#e74c3c' : '#f39c12';\n    htmlChecklist += `<tr><td style=\"padding: 8px; border: 1px solid #ddd; text-align: center;\">[ ]</td><td style=\"padding: 8px; border: 1px solid #ddd; font-weight: bold;\">${task.task}</td><td style=\"padding: 8px; border: 1px solid #ddd;\">${task.description}</td><td style=\"padding: 8px; border: 1px solid #ddd; text-align: center; color: ${priorityColor}; font-weight: bold;\">${task.priority.toUpperCase()}</td><td style=\"padding: 8px; border: 1px solid #ddd; text-align: center;\">${task.estimated_hours}h</td></tr>`;\n  }\n  htmlChecklist += '</table>';\n}\n\nreturn [{\n  json: {\n    client_id: clientData.client_id,\n    client_name: clientData.client_name,\n    client_email: clientData.client_email,\n    company: clientData.company,\n    plan_tier: clientData.plan_tier,\n    phone: clientData.phone,\n    plan_label: planLabel,\n    checklist: checklist,\n    checklist_html: htmlChecklist,\n    total_tasks: checklist.length,\n    total_estimated_hours: totalHours,\n    high_priority_count: highPriorityCount,\n    generated_at: new Date().toISOString()\n  }\n}];"
+      }
+    },
+    {
+      "id": "9",
+      "name": "Send Checklist to Internal Team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1920, 300],
+      "parameters": {
+        "fromEmail": "onboarding@automateiq.com",
+        "toEmail": "team@automateiq.com",
+        "subject": "=[NEW ONBOARDING] {{ $json.client_name }} ({{ $json.company }}) - {{ $json.plan_label }}",
+        "emailType": "html",
+        "html": "=<html>\n<body style=\"font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; color: #333;\">\n  <div style=\"background: #667eea; padding: 20px; border-radius: 8px; color: white; margin-bottom: 20px;\">\n    <h1 style=\"margin: 0;\">New Client Onboarding</h1>\n    <p style=\"margin: 5px 0 0 0; font-size: 16px;\">{{ $json.client_name }} from {{ $json.company }} has been onboarded.</p>\n  </div>\n  <div style=\"background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;\">\n    <h3 style=\"margin-top: 0;\">Client Details</h3>\n    <ul style=\"list-style: none; padding: 0;\">\n      <li><strong>Client ID:</strong> {{ $json.client_id }}</li>\n      <li><strong>Name:</strong> {{ $json.client_name }}</li>\n      <li><strong>Email:</strong> {{ $json.client_email }}</li>\n      <li><strong>Company:</strong> {{ $json.company }}</li>\n      <li><strong>Phone:</strong> {{ $json.phone }}</li>\n      <li><strong>Plan:</strong> {{ $json.plan_label }}</li>\n      <li><strong>Total Tasks:</strong> {{ $json.total_tasks }}</li>\n      <li><strong>Estimated Hours:</strong> {{ $json.total_estimated_hours }}h</li>\n    </ul>\n  </div>\n  {{ $json.checklist_html }}\n  <hr style=\"margin: 30px 0;\">\n  <p style=\"color: #888; font-size: 13px;\">This is an automated onboarding notification from AutomateIQ. Checklist generated at {{ $json.generated_at }}.</p>\n</body>\n</html>",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "SMTP_CREDENTIAL_ID",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "id": "10",
+      "name": "Wait 3 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2160, 300],
+      "parameters": {
+        "amount": 3,
+        "unit": "days"
+      },
+      "webhookId": "wait-followup"
+    },
+    {
+      "id": "11",
+      "name": "Send Follow-up Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [2400, 300],
+      "parameters": {
+        "fromEmail": "onboarding@automateiq.com",
+        "toEmail": "={{ $('Generate Onboarding Checklist').item.json.client_email }}",
+        "subject": "How's Your Setup Going? - AutomateIQ Check-In",
+        "emailType": "html",
+        "html": "=<html>\n<body style=\"font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #333;\">\n  <div style=\"background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; border-radius: 10px 10px 0 0; text-align: center;\">\n    <h1 style=\"color: #ffffff; margin: 0;\">Quick Check-In</h1>\n  </div>\n  <div style=\"background: #ffffff; padding: 30px; border: 1px solid #e0e0e0; border-radius: 0 0 10px 10px;\">\n    <p style=\"font-size: 16px;\">Hi {{ $('Generate Onboarding Checklist').item.json.client_name }},</p>\n    <p style=\"font-size: 16px;\">It's been a few days since you joined AutomateIQ, and we wanted to check in to see how your setup is going!</p>\n    <p style=\"font-size: 16px;\">As a reminder, you're on our <strong>{{ $('Generate Onboarding Checklist').item.json.plan_label }}</strong> plan, and your onboarding includes <strong>{{ $('Generate Onboarding Checklist').item.json.total_tasks }} setup tasks</strong> that our team is working through.</p>\n    <h3 style=\"color: #667eea;\">Here's How We Can Help:</h3>\n    <ul style=\"font-size: 15px; line-height: 1.8;\">\n      <li><strong>Have questions?</strong> Reply to this email or call us at (555) 123-4567</li>\n      <li><strong>Need to reschedule your setup call?</strong> <a href=\"https://cal.com/automateiq/onboarding\" style=\"color: #667eea;\">Click here to pick a new time</a></li>\n      <li><strong>Want to upgrade your plan?</strong> Talk to your success manager about adding more features</li>\n      <li><strong>Have feedback?</strong> We'd love to hear what you think so far</li>\n    </ul>\n    <div style=\"background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0;\">\n      <p style=\"margin: 0; font-size: 15px;\"><strong>Your Client ID:</strong> {{ $('Generate Onboarding Checklist').item.json.client_id }}<br>\n      <strong>Your Company:</strong> {{ $('Generate Onboarding Checklist').item.json.company }}<br>\n      <strong>Onboarded On:</strong> {{ $('Create Client Record').item.json.created_at }}</p>\n    </div>\n    <p style=\"font-size: 16px;\">We're committed to making your onboarding experience seamless. Don't hesitate to reach out!</p>\n    <p style=\"font-size: 16px;\">Best regards,<br><strong>The AutomateIQ Team</strong></p>\n    <hr style=\"border: none; border-top: 1px solid #e0e0e0; margin: 20px 0;\">\n    <p style=\"font-size: 13px; color: #888;\">AutomateIQ - Intelligent Automation for Growing Businesses<br>\n    You're receiving this email because you recently signed up for AutomateIQ services.</p>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "SMTP_CREDENTIAL_ID",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "id": "12",
+      "name": "Log Onboarding Record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.3,
+      "position": [2640, 300],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "log-client-id",
+              "name": "client_id",
+              "value": "={{ $('Generate Onboarding Checklist').item.json.client_id }}",
+              "type": "string"
+            },
+            {
+              "id": "log-client-name",
+              "name": "client_name",
+              "value": "={{ $('Generate Onboarding Checklist').item.json.client_name }}",
+              "type": "string"
+            },
+            {
+              "id": "log-email",
+              "name": "client_email",
+              "value": "={{ $('Generate Onboarding Checklist').item.json.client_email }}",
+              "type": "string"
+            },
+            {
+              "id": "log-company",
+              "name": "company",
+              "value": "={{ $('Generate Onboarding Checklist').item.json.company }}",
+              "type": "string"
+            },
+            {
+              "id": "log-plan",
+              "name": "plan_tier",
+              "value": "={{ $('Generate Onboarding Checklist').item.json.plan_tier }}",
+              "type": "string"
+            },
+            {
+              "id": "log-plan-label",
+              "name": "plan_label",
+              "value": "={{ $('Generate Onboarding Checklist').item.json.plan_label }}",
+              "type": "string"
+            },
+            {
+              "id": "log-phone",
+              "name": "phone",
+              "value": "={{ $('Generate Onboarding Checklist').item.json.phone }}",
+              "type": "string"
+            },
+            {
+              "id": "log-total-tasks",
+              "name": "total_tasks",
+              "value": "={{ $('Generate Onboarding Checklist').item.json.total_tasks }}",
+              "type": "number"
+            },
+            {
+              "id": "log-est-hours",
+              "name": "estimated_hours",
+              "value": "={{ $('Generate Onboarding Checklist').item.json.total_estimated_hours }}",
+              "type": "number"
+            },
+            {
+              "id": "log-status",
+              "name": "onboarding_status",
+              "value": "follow_up_sent",
+              "type": "string"
+            },
+            {
+              "id": "log-welcome-email",
+              "name": "welcome_email_sent",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "log-setup-call",
+              "name": "setup_call_scheduled",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "log-crm-entry",
+              "name": "crm_entry_created",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "log-checklist-sent",
+              "name": "checklist_sent_to_team",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "log-followup-sent",
+              "name": "followup_email_sent",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "log-created-at",
+              "name": "onboarding_started_at",
+              "value": "={{ $('Create Client Record').item.json.created_at }}",
+              "type": "string"
+            },
+            {
+              "id": "log-completed-at",
+              "name": "onboarding_logged_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - New Client": {
+      "main": [
+        [
+          {
+            "node": "Validate Required Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Required Fields": {
+      "main": [
+        [
+          {
+            "node": "Create Client Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validation Failed Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Client Record": {
+      "main": [
+        [
+          {
+            "node": "Send Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Schedule Setup Call (Cal.com)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Setup Call (Cal.com)": {
+      "main": [
+        [
+          {
+            "node": "Create CRM Entry (HubSpot)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create CRM Entry (HubSpot)": {
+      "main": [
+        [
+          {
+            "node": "Generate Onboarding Checklist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Onboarding Checklist": {
+      "main": [
+        [
+          {
+            "node": "Send Checklist to Internal Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Checklist to Internal Team": {
+      "main": [
+        [
+          {
+            "node": "Wait 3 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 3 Days": {
+      "main": [
+        [
+          {
+            "node": "Send Follow-up Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-up Email": {
+      "main": [
+        [
+          {
+            "node": "Log Onboarding Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "staticData": null,
+  "tags": [
+    {
+      "name": "onboarding"
+    },
+    {
+      "name": "automation"
+    },
+    {
+      "name": "client-management"
+    }
+  ]
+}

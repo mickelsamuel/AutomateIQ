@@ -1,0 +1,637 @@
+{
+  "name": "Lead Generation & Scoring",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "lead-gen-webhook-001"
+    },
+    {
+      "id": "2",
+      "name": "Validate Lead Data",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 400],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "condition-email-exists",
+              "leftValue": "={{ $json.body.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            },
+            {
+              "id": "condition-name-exists",
+              "leftValue": "={{ $json.body.name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3",
+      "name": "Reject Invalid Lead",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [720, 560],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: \"Missing required fields: name and email are required\" }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "4",
+      "name": "Normalize Lead Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [720, 280],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-name",
+              "name": "lead_name",
+              "value": "={{ $json.body.name }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-email",
+              "name": "lead_email",
+              "value": "={{ $json.body.email.toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-phone",
+              "name": "lead_phone",
+              "value": "={{ $json.body.phone || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-company",
+              "name": "lead_company",
+              "value": "={{ $json.body.company || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-message",
+              "name": "lead_message",
+              "value": "={{ $json.body.message || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-location",
+              "name": "lead_location",
+              "value": "={{ $json.body.location || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-source",
+              "name": "lead_source",
+              "value": "={{ $json.body.source || 'website-contact-form' }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-timestamp",
+              "name": "received_at",
+              "value": "={{ new Date().toISOString() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5",
+      "name": "Enrich Lead via API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 280],
+      "parameters": {
+        "method": "POST",
+        "url": "https://httpbin.org/post",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ email: $json.lead_email, name: $json.lead_name, company: $json.lead_company }) }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "continueOnFail": true
+    },
+    {
+      "id": "6",
+      "name": "Score Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 280],
+      "parameters": {
+        "jsCode": "// Lead Scoring Algorithm\n// Evaluates leads based on multiple criteria and assigns priority\n\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const lead = item.json;\n  let score = 0;\n  const scoring_breakdown = [];\n\n  // --- Criterion 1: Has phone number (+20 points) ---\n  const phone = lead.lead_phone || '';\n  if (phone && phone.trim().length > 0) {\n    score += 20;\n    scoring_breakdown.push('Phone number provided: +20');\n  }\n\n  // --- Criterion 2: Has company name (+15 points) ---\n  const company = lead.lead_company || '';\n  if (company && company.trim().length > 0) {\n    score += 15;\n    scoring_breakdown.push('Company name provided: +15');\n  }\n\n  // --- Criterion 3: Business email domain (+25 points) ---\n  const email = (lead.lead_email || '').toLowerCase();\n  const freeEmailDomains = [\n    'gmail.com',\n    'yahoo.com',\n    'yahoo.ca',\n    'hotmail.com',\n    'hotmail.ca',\n    'outlook.com',\n    'live.com',\n    'aol.com',\n    'icloud.com',\n    'mail.com',\n    'protonmail.com',\n    'zoho.com',\n    'ymail.com',\n    'gmx.com'\n  ];\n  if (email.includes('@')) {\n    const domain = email.split('@')[1];\n    const isFreeEmail = freeEmailDomains.some(d => domain === d);\n    if (!isFreeEmail) {\n      score += 25;\n      scoring_breakdown.push('Business email domain (' + domain + '): +25');\n    } else {\n      scoring_breakdown.push('Free email domain (' + domain + '): +0');\n    }\n  }\n\n  // --- Criterion 4: Message mentions \"automation\" or \"AI\" (+10 points) ---\n  const message = (lead.lead_message || '').toLowerCase();\n  const aiKeywords = ['automation', ' ai ', 'ai,', 'ai.', 'artificial intelligence', 'automate', 'automated', 'n8n', 'workflow'];\n  const mentionsAI = aiKeywords.some(keyword => message.includes(keyword));\n  if (mentionsAI) {\n    score += 10;\n    scoring_breakdown.push('Message mentions automation/AI: +10');\n  }\n\n  // --- Criterion 5: Located in Quebec/Montreal (+15 points) ---\n  const location = (lead.lead_location || '').toLowerCase();\n  const quebecKeywords = ['quebec', 'québec', 'montreal', 'montréal', 'mtl', 'qc', 'laval', 'longueuil', 'gatineau', 'sherbrooke'];\n  const isQuebec = quebecKeywords.some(keyword => location.includes(keyword));\n  if (isQuebec) {\n    score += 15;\n    scoring_breakdown.push('Located in Quebec/Montreal: +15');\n  }\n\n  // --- Determine Priority ---\n  let priority;\n  let priority_label;\n  if (score >= 60) {\n    priority = 'hot';\n    priority_label = 'Hot Lead (60+)';\n  } else if (score >= 30) {\n    priority = 'warm';\n    priority_label = 'Warm Lead (30-59)';\n  } else {\n    priority = 'cold';\n    priority_label = 'Cold Lead (0-29)';\n  }\n\n  results.push({\n    json: {\n      ...lead,\n      lead_score: score,\n      lead_priority: priority,\n      lead_priority_label: priority_label,\n      scoring_breakdown: scoring_breakdown,\n      scored_at: new Date().toISOString()\n    }\n  });\n}\n\nreturn results;"
+      }
+    },
+    {
+      "id": "7",
+      "name": "Route by Score",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1440, 280],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "condition-hot-lead",
+              "leftValue": "={{ $json.lead_score }}",
+              "rightValue": 60,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8",
+      "name": "Notify Hot Lead - Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1720, 160],
+      "parameters": {
+        "fromEmail": "leads@yourbusiness.com",
+        "toEmail": "sales-team@yourbusiness.com",
+        "subject": "=🔥 HOT LEAD: {{ $json.lead_name }} (Score: {{ $json.lead_score }})",
+        "emailType": "html",
+        "html": "=<h2>New Hot Lead Alert!</h2>\n<table style=\"border-collapse: collapse; width: 100%; max-width: 600px; font-family: Arial, sans-serif;\">\n  <tr style=\"background-color: #ff4444; color: white;\">\n    <td colspan=\"2\" style=\"padding: 12px; font-size: 18px; font-weight: bold;\">Priority: {{ $json.lead_priority_label }}</td>\n  </tr>\n  <tr style=\"background-color: #f9f9f9;\">\n    <td style=\"padding: 10px; font-weight: bold; border: 1px solid #ddd;\">Name</td>\n    <td style=\"padding: 10px; border: 1px solid #ddd;\">{{ $json.lead_name }}</td>\n  </tr>\n  <tr>\n    <td style=\"padding: 10px; font-weight: bold; border: 1px solid #ddd;\">Email</td>\n    <td style=\"padding: 10px; border: 1px solid #ddd;\"><a href=\"mailto:{{ $json.lead_email }}\">{{ $json.lead_email }}</a></td>\n  </tr>\n  <tr style=\"background-color: #f9f9f9;\">\n    <td style=\"padding: 10px; font-weight: bold; border: 1px solid #ddd;\">Phone</td>\n    <td style=\"padding: 10px; border: 1px solid #ddd;\">{{ $json.lead_phone || 'Not provided' }}</td>\n  </tr>\n  <tr>\n    <td style=\"padding: 10px; font-weight: bold; border: 1px solid #ddd;\">Company</td>\n    <td style=\"padding: 10px; border: 1px solid #ddd;\">{{ $json.lead_company || 'Not provided' }}</td>\n  </tr>\n  <tr style=\"background-color: #f9f9f9;\">\n    <td style=\"padding: 10px; font-weight: bold; border: 1px solid #ddd;\">Location</td>\n    <td style=\"padding: 10px; border: 1px solid #ddd;\">{{ $json.lead_location || 'Not provided' }}</td>\n  </tr>\n  <tr>\n    <td style=\"padding: 10px; font-weight: bold; border: 1px solid #ddd;\">Score</td>\n    <td style=\"padding: 10px; border: 1px solid #ddd;\"><strong>{{ $json.lead_score }} / 85</strong></td>\n  </tr>\n  <tr style=\"background-color: #f9f9f9;\">\n    <td style=\"padding: 10px; font-weight: bold; border: 1px solid #ddd;\">Message</td>\n    <td style=\"padding: 10px; border: 1px solid #ddd;\">{{ $json.lead_message || 'No message' }}</td>\n  </tr>\n  <tr>\n    <td style=\"padding: 10px; font-weight: bold; border: 1px solid #ddd;\">Scoring Breakdown</td>\n    <td style=\"padding: 10px; border: 1px solid #ddd;\">{{ $json.scoring_breakdown.join('<br>') }}</td>\n  </tr>\n  <tr style=\"background-color: #f9f9f9;\">\n    <td style=\"padding: 10px; font-weight: bold; border: 1px solid #ddd;\">Received</td>\n    <td style=\"padding: 10px; border: 1px solid #ddd;\">{{ $json.received_at }}</td>\n  </tr>\n</table>\n<br>\n<p style=\"color: #ff4444; font-weight: bold;\">Action Required: Contact this lead within 1 hour for best conversion rate.</p>",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "CONFIGURE_SMTP_CREDENTIALS",
+          "name": "SMTP - Configure Me"
+        }
+      }
+    },
+    {
+      "id": "9",
+      "name": "Add to CRM - Normal Leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1720, 400],
+      "parameters": {
+        "method": "POST",
+        "url": "https://httpbin.org/post",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: 'add_lead_to_crm', lead: { name: $json.lead_name, email: $json.lead_email, phone: $json.lead_phone, company: $json.lead_company, location: $json.lead_location, message: $json.lead_message, source: $json.lead_source, score: $json.lead_score, priority: $json.lead_priority, received_at: $json.received_at } }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "10",
+      "name": "Store Hot Lead Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1980, 160],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "store-id",
+              "name": "lead_id",
+              "value": "={{ 'LEAD-' + Date.now() + '-' + Math.random().toString(36).substring(2, 8).toUpperCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "store-name",
+              "name": "name",
+              "value": "={{ $json.lead_name }}",
+              "type": "string"
+            },
+            {
+              "id": "store-email",
+              "name": "email",
+              "value": "={{ $json.lead_email }}",
+              "type": "string"
+            },
+            {
+              "id": "store-phone",
+              "name": "phone",
+              "value": "={{ $json.lead_phone }}",
+              "type": "string"
+            },
+            {
+              "id": "store-company",
+              "name": "company",
+              "value": "={{ $json.lead_company }}",
+              "type": "string"
+            },
+            {
+              "id": "store-location",
+              "name": "location",
+              "value": "={{ $json.lead_location }}",
+              "type": "string"
+            },
+            {
+              "id": "store-message",
+              "name": "message",
+              "value": "={{ $json.lead_message }}",
+              "type": "string"
+            },
+            {
+              "id": "store-source",
+              "name": "source",
+              "value": "={{ $json.lead_source }}",
+              "type": "string"
+            },
+            {
+              "id": "store-score",
+              "name": "score",
+              "value": "={{ $json.lead_score }}",
+              "type": "number"
+            },
+            {
+              "id": "store-priority",
+              "name": "priority",
+              "value": "={{ $json.lead_priority }}",
+              "type": "string"
+            },
+            {
+              "id": "store-priority-label",
+              "name": "priority_label",
+              "value": "={{ $json.lead_priority_label }}",
+              "type": "string"
+            },
+            {
+              "id": "store-breakdown",
+              "name": "scoring_breakdown",
+              "value": "={{ $json.scoring_breakdown }}",
+              "type": "string"
+            },
+            {
+              "id": "store-received",
+              "name": "received_at",
+              "value": "={{ $json.received_at }}",
+              "type": "string"
+            },
+            {
+              "id": "store-processed",
+              "name": "processed_at",
+              "value": "={{ new Date().toISOString() }}",
+              "type": "string"
+            },
+            {
+              "id": "store-path",
+              "name": "processing_path",
+              "value": "hot_lead_urgent",
+              "type": "string"
+            },
+            {
+              "id": "store-status",
+              "name": "status",
+              "value": "notified",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "11",
+      "name": "Store Normal Lead Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1980, 400],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "store-n-id",
+              "name": "lead_id",
+              "value": "={{ 'LEAD-' + Date.now() + '-' + Math.random().toString(36).substring(2, 8).toUpperCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-name",
+              "name": "name",
+              "value": "={{ $json.lead_name }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-email",
+              "name": "email",
+              "value": "={{ $json.lead_email }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-phone",
+              "name": "phone",
+              "value": "={{ $json.lead_phone }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-company",
+              "name": "company",
+              "value": "={{ $json.lead_company }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-location",
+              "name": "location",
+              "value": "={{ $json.lead_location }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-message",
+              "name": "message",
+              "value": "={{ $json.lead_message }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-source",
+              "name": "source",
+              "value": "={{ $json.lead_source }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-score",
+              "name": "score",
+              "value": "={{ $json.lead_score }}",
+              "type": "number"
+            },
+            {
+              "id": "store-n-priority",
+              "name": "priority",
+              "value": "={{ $json.lead_priority }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-priority-label",
+              "name": "priority_label",
+              "value": "={{ $json.lead_priority_label }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-breakdown",
+              "name": "scoring_breakdown",
+              "value": "={{ $json.scoring_breakdown }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-received",
+              "name": "received_at",
+              "value": "={{ $json.received_at }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-processed",
+              "name": "processed_at",
+              "value": "={{ new Date().toISOString() }}",
+              "type": "string"
+            },
+            {
+              "id": "store-n-path",
+              "name": "processing_path",
+              "value": "normal_lead_crm",
+              "type": "string"
+            },
+            {
+              "id": "store-n-status",
+              "name": "status",
+              "value": "added_to_crm",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "12",
+      "name": "Respond Success - Hot",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [2240, 160],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, lead_id: $json.lead_id, score: $json.score, priority: $json.priority, priority_label: $json.priority_label, message: 'Lead received and processed. Sales team has been notified urgently.' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "13",
+      "name": "Respond Success - Normal",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [2240, 400],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, lead_id: $json.lead_id, score: $json.score, priority: $json.priority, priority_label: $json.priority_label, message: 'Lead received and added to CRM for follow-up.' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Validate Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Invalid Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Enrich Lead via API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich Lead via API": {
+      "main": [
+        [
+          {
+            "node": "Score Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Lead": {
+      "main": [
+        [
+          {
+            "node": "Route by Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Score": {
+      "main": [
+        [
+          {
+            "node": "Notify Hot Lead - Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add to CRM - Normal Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Hot Lead - Email": {
+      "main": [
+        [
+          {
+            "node": "Store Hot Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to CRM - Normal Leads": {
+      "main": [
+        [
+          {
+            "node": "Store Normal Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Hot Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Respond Success - Hot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Normal Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Respond Success - Normal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "staticData": null,
+  "pinData": {},
+  "tags": [
+    {
+      "name": "lead-generation"
+    },
+    {
+      "name": "automation"
+    },
+    {
+      "name": "sales"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": ""
+  }
+}

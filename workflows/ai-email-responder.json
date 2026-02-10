@@ -1,0 +1,486 @@
+{
+  "name": "AI Email Auto-Responder",
+  "nodes": [
+    {
+      "id": "1a2b3c4d-0001-4000-8000-000000000001",
+      "name": "Email Trigger (IMAP)",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "mailbox": "INBOX",
+        "postProcessAction": "nothing",
+        "options": {
+          "customEmailConfig": []
+        }
+      },
+      "credentials": {
+        "imap": {
+          "id": "1",
+          "name": "IMAP Account"
+        }
+      }
+    },
+    {
+      "id": "1a2b3c4d-0002-4000-8000-000000000002",
+      "name": "Filter Noreply and Newsletters",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "combinator": "and"
+          },
+          "conditions": [
+            {
+              "id": "condition-1",
+              "leftValue": "={{ $json.from }}",
+              "rightValue": "noreply@",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            },
+            {
+              "id": "condition-2",
+              "leftValue": "={{ $json.from }}",
+              "rightValue": "no-reply@",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            },
+            {
+              "id": "condition-3",
+              "leftValue": "={{ $json.from }}",
+              "rightValue": "newsletter",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1a2b3c4d-0003-4000-8000-000000000003",
+      "name": "Classify Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 240],
+      "parameters": {
+        "jsCode": "// Classify incoming email into categories using keyword matching\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const subject = (item.json.subject || '').toLowerCase();\n  const body = (item.json.textPlain || item.json.text || item.json.html || '').toLowerCase();\n  const combined = subject + ' ' + body;\n\n  let classification = 'other';\n\n  // Spam detection keywords\n  const spamKeywords = [\n    'unsubscribe', 'buy now', 'limited offer', 'act now',\n    'click here', 'free money', 'winner', 'congratulations',\n    'discount', 'viagra', 'casino', 'lottery', 'prize',\n    'earn extra', 'make money fast', 'no obligation'\n  ];\n\n  // Inquiry keywords — someone asking about services\n  const inquiryKeywords = [\n    'interested in', 'looking for', 'services', 'pricing',\n    'quote', 'consultation', 'learn more', 'information about',\n    'tell me about', 'how much', 'rates', 'availability',\n    'proposal', 'partnership', 'collaborate', 'hire',\n    'automation', 'workflow', 'integrate', 'demo'\n  ];\n\n  // Support keywords — existing client needs help\n  const supportKeywords = [\n    'help', 'issue', 'problem', 'error', 'broken',\n    'not working', 'bug', 'fix', 'urgent', 'ticket',\n    'support', 'trouble', 'fail', 'crash', 'down',\n    'unable to', 'cannot', 'stuck', 'assistance'\n  ];\n\n  // Score each category\n  let spamScore = 0;\n  let inquiryScore = 0;\n  let supportScore = 0;\n\n  for (const keyword of spamKeywords) {\n    if (combined.includes(keyword)) spamScore++;\n  }\n  for (const keyword of inquiryKeywords) {\n    if (combined.includes(keyword)) inquiryScore++;\n  }\n  for (const keyword of supportKeywords) {\n    if (combined.includes(keyword)) supportScore++;\n  }\n\n  // Determine classification based on highest score\n  const maxScore = Math.max(spamScore, inquiryScore, supportScore);\n\n  if (maxScore === 0) {\n    classification = 'other';\n  } else if (spamScore === maxScore && spamScore >= 2) {\n    classification = 'spam';\n  } else if (inquiryScore >= supportScore) {\n    classification = inquiryScore > 0 ? 'inquiry' : 'other';\n  } else {\n    classification = 'support';\n  }\n\n  results.push({\n    json: {\n      ...item.json,\n      classification: classification,\n      scores: {\n        spam: spamScore,\n        inquiry: inquiryScore,\n        support: supportScore\n      }\n    }\n  });\n}\n\nreturn results;"
+      }
+    },
+    {
+      "id": "1a2b3c4d-0004-4000-8000-000000000004",
+      "name": "Route by Classification",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [960, 240],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "inquiry",
+              "conditions": {
+                "options": {
+                  "combinator": "and"
+                },
+                "conditions": [
+                  {
+                    "id": "rule-inquiry",
+                    "leftValue": "={{ $json.classification }}",
+                    "rightValue": "inquiry",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "support",
+              "conditions": {
+                "options": {
+                  "combinator": "and"
+                },
+                "conditions": [
+                  {
+                    "id": "rule-support",
+                    "leftValue": "={{ $json.classification }}",
+                    "rightValue": "support",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "spam",
+              "conditions": {
+                "options": {
+                  "combinator": "and"
+                },
+                "conditions": [
+                  {
+                    "id": "rule-spam",
+                    "leftValue": "={{ $json.classification }}",
+                    "rightValue": "spam",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "other",
+              "conditions": {
+                "options": {
+                  "combinator": "and"
+                },
+                "conditions": [
+                  {
+                    "id": "rule-other",
+                    "leftValue": "={{ $json.classification }}",
+                    "rightValue": "other",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1a2b3c4d-0005-4000-8000-000000000005",
+      "name": "Generate Inquiry Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1240, 60],
+      "parameters": {
+        "jsCode": "// Generate a professional inquiry response template\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const senderName = (item.json.from || '').split('<')[0].trim() || 'there';\n  const subject = item.json.subject || 'your inquiry';\n\n  const responseBody = `Dear ${senderName},\n\nThank you for reaching out to AutomateIQ! We truly appreciate your interest in our services.\n\nWe received your message regarding \"${subject}\" and would love to learn more about your needs. At AutomateIQ, we specialize in:\n\n- Intelligent workflow automation\n- AI-powered business process optimization\n- Custom integration solutions\n- Data pipeline design and implementation\n\nWe believe every business has unique requirements, and we would love the opportunity to discuss how we can tailor our solutions to meet yours.\n\nWould you be available for a complimentary 30-minute consultation? You can book a time that works best for you at:\nhttps://calendly.com/automateiq/consultation\n\nAlternatively, feel free to reply to this email with any specific questions, and we will get back to you within 24 hours.\n\nLooking forward to connecting with you!\n\nBest regards,\nThe AutomateIQ Team\nautomateiq.com`;\n\n  results.push({\n    json: {\n      ...item.json,\n      responseSubject: `Re: ${subject}`,\n      responseBody: responseBody,\n      replyTo: item.json.from\n    }\n  });\n}\n\nreturn results;"
+      }
+    },
+    {
+      "id": "1a2b3c4d-0006-4000-8000-000000000006",
+      "name": "Prepare Inquiry Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1480, 60],
+      "parameters": {
+        "mode": "manual",
+        "fields": {
+          "values": [
+            {
+              "name": "to",
+              "stringValue": "={{ $json.replyTo }}"
+            },
+            {
+              "name": "subject",
+              "stringValue": "={{ $json.responseSubject }}"
+            },
+            {
+              "name": "body",
+              "stringValue": "={{ $json.responseBody }}"
+            },
+            {
+              "name": "classification",
+              "stringValue": "inquiry"
+            },
+            {
+              "name": "originalFrom",
+              "stringValue": "={{ $json.from }}"
+            },
+            {
+              "name": "originalSubject",
+              "stringValue": "={{ $json.subject }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1a2b3c4d-0007-4000-8000-000000000007",
+      "name": "Generate Support Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1240, 260],
+      "parameters": {
+        "jsCode": "// Generate a support acknowledgment response with a ticket number\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const senderName = (item.json.from || '').split('<')[0].trim() || 'there';\n  const subject = item.json.subject || 'your request';\n\n  // Generate a unique ticket number: SUP-YYYYMMDD-XXXXX\n  const now = new Date();\n  const dateStr = now.getFullYear().toString() +\n    (now.getMonth() + 1).toString().padStart(2, '0') +\n    now.getDate().toString().padStart(2, '0');\n  const randomPart = Math.random().toString(36).substring(2, 7).toUpperCase();\n  const ticketNumber = `SUP-${dateStr}-${randomPart}`;\n\n  const responseBody = `Dear ${senderName},\n\nThank you for contacting AutomateIQ Support. We have received your request and a support ticket has been created.\n\nTicket Number: ${ticketNumber}\nSubject: ${subject}\nPriority: Normal\nStatus: Open\n\nOur support team will review your request and respond within 4 business hours. For urgent matters, please call our priority support line at +1 (555) 123-4567.\n\nPlease reference your ticket number (${ticketNumber}) in any follow-up communications so we can quickly locate your case.\n\nWhat to expect next:\n1. A support engineer will be assigned to your case\n2. They will review the details of your request\n3. You will receive an update with next steps or a resolution\n\nIn the meantime, you may find answers to common questions in our knowledge base:\nhttps://support.automateiq.com/kb\n\nWe appreciate your patience and will resolve this as quickly as possible.\n\nBest regards,\nAutomateIQ Support Team\nsupport@automateiq.com`;\n\n  results.push({\n    json: {\n      ...item.json,\n      responseSubject: `Re: ${subject} [Ticket: ${ticketNumber}]`,\n      responseBody: responseBody,\n      replyTo: item.json.from,\n      ticketNumber: ticketNumber\n    }\n  });\n}\n\nreturn results;"
+      }
+    },
+    {
+      "id": "1a2b3c4d-0008-4000-8000-000000000008",
+      "name": "Prepare Support Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1480, 260],
+      "parameters": {
+        "mode": "manual",
+        "fields": {
+          "values": [
+            {
+              "name": "to",
+              "stringValue": "={{ $json.replyTo }}"
+            },
+            {
+              "name": "subject",
+              "stringValue": "={{ $json.responseSubject }}"
+            },
+            {
+              "name": "body",
+              "stringValue": "={{ $json.responseBody }}"
+            },
+            {
+              "name": "classification",
+              "stringValue": "support"
+            },
+            {
+              "name": "ticketNumber",
+              "stringValue": "={{ $json.ticketNumber }}"
+            },
+            {
+              "name": "originalFrom",
+              "stringValue": "={{ $json.from }}"
+            },
+            {
+              "name": "originalSubject",
+              "stringValue": "={{ $json.subject }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1a2b3c4d-0009-4000-8000-000000000009",
+      "name": "Discard Spam",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1240, 460],
+      "parameters": {}
+    },
+    {
+      "id": "1a2b3c4d-0010-4000-8000-000000000010",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1740, 160],
+      "parameters": {
+        "fromEmail": "={{ $env.SMTP_FROM_EMAIL || 'noreply@automateiq.com' }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "2",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "id": "1a2b3c4d-0011-4000-8000-000000000011",
+      "name": "Log to Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1980, 160],
+      "parameters": {
+        "method": "POST",
+        "url": "https://your-webhook-url.example.com/api/email-log",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "timestamp",
+              "value": "={{ $now.toISO() }}"
+            },
+            {
+              "name": "classification",
+              "value": "={{ $json.classification }}"
+            },
+            {
+              "name": "originalFrom",
+              "value": "={{ $json.originalFrom }}"
+            },
+            {
+              "name": "originalSubject",
+              "value": "={{ $json.originalSubject }}"
+            },
+            {
+              "name": "replySubject",
+              "value": "={{ $json.subject }}"
+            },
+            {
+              "name": "ticketNumber",
+              "value": "={{ $json.ticketNumber || 'N/A' }}"
+            },
+            {
+              "name": "status",
+              "value": "sent"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "1a2b3c4d-0012-4000-8000-000000000012",
+      "name": "Discard Other",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1240, 620],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Email Trigger (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Filter Noreply and Newsletters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Noreply and Newsletters": {
+      "main": [
+        [
+          {
+            "node": "Classify Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Classify Email": {
+      "main": [
+        [
+          {
+            "node": "Route by Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Classification": {
+      "main": [
+        [
+          {
+            "node": "Generate Inquiry Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Support Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discard Spam",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discard Other",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Inquiry Response": {
+      "main": [
+        [
+          {
+            "node": "Prepare Inquiry Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Inquiry Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Support Response": {
+      "main": [
+        [
+          {
+            "node": "Prepare Support Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Support Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reply": {
+      "main": [
+        [
+          {
+            "node": "Log to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

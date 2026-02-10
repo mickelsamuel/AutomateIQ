@@ -1,0 +1,210 @@
+{
+  "name": "Content Repurposing Pipeline",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "parameters": {
+        "path": "new-content",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "responseData": "allEntries"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Validate Content",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [450, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition_1",
+              "leftValue": "={{ $json.content }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "3",
+      "name": "Generate LinkedIn Post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 200],
+      "parameters": {
+        "jsCode": "// Transform content into a LinkedIn post\nconst content = $input.first().json.content;\nconst title = $input.first().json.title || 'Untitled';\nconst contentType = $input.first().json.type || 'blog';\n\n// LinkedIn post format: Hook + Value + CTA\nconst hook = title.length > 50 ? title.substring(0, 50) + '...' : title;\n\nconst linkedinPost = `${hook}\\n\\nHere's what most business owners don't realize about AI automation:\\n\\n`\n  + content.substring(0, 500).split('. ').slice(0, 3).map(s => `→ ${s.trim()}`).join('\\n')\n  + `\\n\\n---\\n\\nWant to automate your business? DM me \"AI\" and I'll show you how.\\n\\n#AIAutomation #SmallBusiness #Productivity #Montreal`;\n\nreturn [{ json: { platform: 'linkedin', post: linkedinPost, originalTitle: title, charCount: linkedinPost.length } }];"
+      }
+    },
+    {
+      "id": "4",
+      "name": "Generate Twitter Thread",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 400],
+      "parameters": {
+        "jsCode": "// Transform content into a Twitter/X thread\nconst content = $input.first().json.content;\nconst title = $input.first().json.title || 'Untitled';\n\nconst sentences = content.split('. ').filter(s => s.trim().length > 10);\nconst tweets = [];\n\n// Tweet 1: Hook\ntweets.push(`🧵 ${title}\\n\\nA thread on how AI is changing small business forever:`);\n\n// Tweets 2-5: Key points (max 280 chars each)\nfor (let i = 0; i < Math.min(4, sentences.length); i++) {\n  const tweet = sentences[i].trim();\n  tweets.push(tweet.length > 270 ? tweet.substring(0, 267) + '...' : tweet + '.');\n}\n\n// Final tweet: CTA\ntweets.push(`Want to automate YOUR business with AI?\\n\\nDM me or visit our site (link in bio).\\n\\nWe help businesses in Montreal save 20+ hrs/week with AI automation.`);\n\nreturn [{ json: { platform: 'twitter', thread: tweets, tweetCount: tweets.length, originalTitle: title } }];"
+      }
+    },
+    {
+      "id": "5",
+      "name": "Generate Email Newsletter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 600],
+      "parameters": {
+        "jsCode": "// Transform content into an email newsletter\nconst content = $input.first().json.content;\nconst title = $input.first().json.title || 'Untitled';\n\nconst subject = `${title} — AutomateIQ Weekly`;\n\nconst emailBody = `Hi {{firstName}},\\n\\n`\n  + `${title}\\n\\n`\n  + content.substring(0, 800)\n  + `\\n\\n---\\n\\n`\n  + `Key Takeaways:\\n`\n  + content.split('. ').slice(0, 3).map(s => `• ${s.trim()}`).join('\\n')\n  + `\\n\\n---\\n\\n`\n  + `Ready to bring AI into your business?\\n`\n  + `→ Book a free 15-minute consultation: [BOOKING_LINK]\\n\\n`\n  + `Best,\\nThe AutomateIQ Team\\nMontreal, QC\\n\\n`\n  + `You're receiving this because you signed up at automateiq.com.\\n`\n  + `Unsubscribe: [UNSUBSCRIBE_LINK]`;\n\nreturn [{ json: { platform: 'email', subject: subject, body: emailBody, originalTitle: title } }];"
+      }
+    },
+    {
+      "id": "6",
+      "name": "Merge All Outputs",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [950, 400],
+      "parameters": {
+        "mode": "append"
+      }
+    },
+    {
+      "id": "7",
+      "name": "Store Results",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1150, 400],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign_1",
+              "name": "generated_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "assign_2",
+              "name": "status",
+              "value": "ready_to_publish",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
+    },
+    {
+      "id": "8",
+      "name": "Log to Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1350, 400],
+      "parameters": {
+        "method": "POST",
+        "url": "https://httpbin.org/post",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "workflow",
+              "value": "content-repurposing"
+            },
+            {
+              "name": "platform",
+              "value": "={{ $json.platform }}"
+            },
+            {
+              "name": "status",
+              "value": "={{ $json.status }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9",
+      "name": "Invalid Content",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [450, 500],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          { "node": "Validate Content", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Validate Content": {
+      "main": [
+        [
+          { "node": "Generate LinkedIn Post", "type": "main", "index": 0 },
+          { "node": "Generate Twitter Thread", "type": "main", "index": 0 },
+          { "node": "Generate Email Newsletter", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Invalid Content", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Generate LinkedIn Post": {
+      "main": [
+        [
+          { "node": "Merge All Outputs", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Generate Twitter Thread": {
+      "main": [
+        [
+          { "node": "Merge All Outputs", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Generate Email Newsletter": {
+      "main": [
+        [
+          { "node": "Merge All Outputs", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Merge All Outputs": {
+      "main": [
+        [
+          { "node": "Store Results", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Store Results": {
+      "main": [
+        [
+          { "node": "Log to Webhook", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
