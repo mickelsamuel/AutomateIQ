@@ -1,18 +1,18 @@
 "use client";
 
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Check, Shield } from "lucide-react";
+import { ArrowRight, Check, Shield, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Section } from "@/components/shared/section-wrapper";
 import { fadeUp, fadeIn, staggerChild } from "@/lib/animations";
 
-const CAL_URL = process.env.NEXT_PUBLIC_CAL_URL || "#";
-
 const plans = [
   {
     name: "Starter",
+    key: "starter",
     price: "199",
     period: "/month",
     description: "Perfect for small businesses just getting started with AI.",
@@ -28,6 +28,7 @@ const plans = [
   },
   {
     name: "Professional",
+    key: "professional",
     price: "499",
     period: "/month",
     description: "For growing businesses that need full automation.",
@@ -45,6 +46,7 @@ const plans = [
   },
   {
     name: "Enterprise",
+    key: "enterprise",
     price: "999",
     period: "/month",
     description: "Complete AI transformation for established businesses.",
@@ -64,6 +66,29 @@ const plans = [
 ];
 
 export function Pricing() {
+  const [loading, setLoading] = useState<string | null>(null);
+
+  async function handleCheckout(planKey: string) {
+    setLoading(planKey);
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: planKey }),
+      });
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        console.error("Checkout error:", data.error);
+        setLoading(null);
+      }
+    } catch {
+      console.error("Failed to start checkout");
+      setLoading(null);
+    }
+  }
+
   return (
     <Section id="pricing" className="relative py-24 sm:py-32">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
@@ -102,17 +127,22 @@ export function Pricing() {
                       <span className="text-gray-500 text-sm">{plan.period}</span>
                     </div>
                     <Button
-                      asChild
+                      onClick={() => handleCheckout(plan.key)}
+                      disabled={loading !== null}
                       className={`w-full rounded-full h-11 text-sm font-medium transition-all ${
                         plan.popular
                           ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/25 hover:shadow-indigo-600/40"
                           : "bg-white/[0.06] hover:bg-white/[0.10] text-white border border-white/[0.08]"
                       }`}
                     >
-                      <a href={CAL_URL} target="_blank" rel="noopener noreferrer">
-                        {plan.cta}
-                        <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-                      </a>
+                      {loading === plan.key ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <>
+                          {plan.cta}
+                          <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+                        </>
+                      )}
                     </Button>
                     <div className="h-px bg-white/[0.06] my-6" />
                     <ul className="space-y-3">
